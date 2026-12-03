@@ -1,6 +1,8 @@
 # ThreatLens — Plugin-Free WordPress + WooCommerce Threat Detection for Wazuh
 
 > 📖 **Full write-up:** https://medium.com/@muhammadahmadabid019/building-a-plugin-free-tamper-proof-wordpress-woocommerce-threat-detection-suite-on-wazuh-and-d349ab18e761
+
+
 A **server-side, out-of-band** detection suite for WordPress & WooCommerce on
 [Wazuh](https://wazuh.com) — ~31 custom rules across 8 layers, a correlated **wp2shell
 webshell kill-chain**, and a 3-round validation (detection → evasion → false-positive).
