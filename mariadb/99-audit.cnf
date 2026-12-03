@@ -1,0 +1,8 @@
+# Place at: /etc/mysql/mariadb.conf.d/99-audit.cnf  then restart mariadb.
+# Writes to the datadir so mysqld can always create the file.
+[server]
+plugin_load_add=server_audit
+server_audit_logging=ON
+server_audit_events=QUERY_DDL,QUERY_DML
+server_audit_output_type=file
+server_audit_file_path=/var/lib/mysql/server_audit.log

@@ -1,0 +1,12 @@
+## Place at: /etc/audit/rules.d/threatlens-wp.rules  then: sudo augenrules --load
+## uid=33 is www-data on Debian/Ubuntu. Adjust for your distro (e.g. apache=48 on RHEL).
+
+# Every command the web user runs (webshell RCE / recon)
+-a always,exit -F arch=b64 -S execve -F uid=33 -k wp_www_exec
+-a always,exit -F arch=b32 -S execve -F uid=33 -k wp_www_exec
+
+# Writes into the uploads dir (webshell drop attribution: which process/uid)
+-w /var/www/wordpress/wp-content/uploads -p wa -k wp_upload_write
+
+# Attempts to delete/truncate the security log (defense evasion)
+-a always,exit -F arch=b64 -S unlink -S unlinkat -S truncate -S ftruncate -S rename -S renameat -F dir=/var/log/wordpress -k log_tamper

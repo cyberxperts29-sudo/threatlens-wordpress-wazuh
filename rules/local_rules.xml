@@ -1,0 +1,237 @@
+<!--
+  ThreatLens - WordPress + WooCommerce detection suite for Wazuh
+  Tested on Wazuh 4.14 | MITRE ATT&CK mapped
+  Place this file at: /var/ossec/etc/rules/local_rules.xml (Wazuh MANAGER)
+  Validate before restart:  sudo /var/ossec/bin/wazuh-analysisd -t
+-->
+
+<!-- ===================== DATABASE (out-of-band, MariaDB server_audit) ===================== -->
+<group name="threatlens,wordpress,db,">
+  <rule id="100210" level="12">
+    <if_sid>88100</if_sid>
+    <field name="mariadb.resource" type="pcre2">(?i)insert\s+into\s+`?wp_users`?</field>
+    <description>WordPress: new user created directly in DB (possible rogue admin)</description>
+    <mitre><id>T1136.001</id></mitre>
+  </rule>
+  <rule id="100211" level="12">
+    <if_sid>88100</if_sid>
+    <field name="mariadb.resource" type="pcre2">(?i)wp_capabilities.*administrator|administrator.*wp_capabilities</field>
+    <description>WordPress: administrator role granted in DB (privilege escalation)</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+  <rule id="100212" level="10">
+    <if_sid>88100</if_sid>
+    <field name="mariadb.resource" type="pcre2">(?i)update\s+`?wp_options`?.*active_plugins</field>
+    <description>WordPress: active plugins changed in DB</description>
+    <mitre><id>T1543</id></mitre>
+  </rule>
+</group>
+
+<group name="threatlens,woocommerce,db,">
+  <rule id="100320" level="12">
+    <if_sid>88100</if_sid>
+    <field name="mariadb.resource" type="pcre2">(?i)insert\s+into\s+`?wp_woocommerce_api_keys`?</field>
+    <description>WooCommerce: new REST API key created in DB - possible backdoor</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+  <rule id="100321" level="10">
+    <if_sid>88100</if_sid>
+    <field name="mariadb.resource" type="pcre2">(?i)update\s+`?wp_wc_orders`?\s+set|update\s+`?wp_posts`?\s+set[^;]*post_status[^;]{0,6}wc-</field>
+    <description>WooCommerce: order status changed directly in DB - possible order tampering</description>
+    <mitre><id>T1565.001</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== WEBSHELL KILL-CHAIN (wp2shell) ===================== -->
+<group name="threatlens,wordpress,webshell,">
+  <rule id="100220" level="12">
+    <if_group>syscheck</if_group>
+    <regex type="pcre2">wp-content/uploads/\S+\.(?:php[0-9]?|phtml|phar|pht|phps)</regex>
+    <description>WordPress: PHP file in uploads directory (possible webshell)</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+  <rule id="100221" level="10">
+    <if_sid>554</if_sid>
+    <regex type="pcre2">wp-content/(?:themes|plugins)/\S+\.(?:php[0-9]?|phtml|phar|pht|phps)</regex>
+    <description>WordPress: new PHP file in themes/plugins - possible webshell/backdoor (verify)</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+  <rule id="100270" level="12">
+    <if_group>web</if_group>
+    <regex type="pcre2">"(?:GET|POST|HEAD) [^"]*wp-content/uploads/\S+\.(?:php[0-9]?|phtml|phar|pht|phps)</regex>
+    <description>WordPress: webshell execution attempt (PHP in uploads accessed) from $(srcip)</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+  <rule id="100272" level="10">
+    <if_group>web</if_group>
+    <regex type="pcre2">"POST [^"]*(?:rest_route=/batch|wp-json/\S*batch)</regex>
+    <description>WordPress: REST batch endpoint POST (wp2shell exploit vector) from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+  <rule id="100273" level="10">
+    <if_group>web</if_group>
+    <regex type="pcre2">"POST [^"]*/wp-admin/update\.php\?action=upload-plugin</regex>
+    <description>WordPress: admin plugin upload (possible backdoor install) from $(srcip)</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+  <rule id="100280" level="14" timeframe="600">
+    <if_sid>100270</if_sid>
+    <if_matched_sid>100272</if_matched_sid>
+    <same_source_ip />
+    <description>WordPress wp2shell INCIDENT: REST exploit then webshell execution from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== HTTP (brute force, card testing) ===================== -->
+<group name="threatlens,wordpress,http,">
+  <rule id="100231" level="10" frequency="8" timeframe="60">
+    <if_matched_sid>31509</if_matched_sid>
+    <same_source_ip />
+    <description>WordPress: possible wp-login brute force from same source IP</description>
+    <mitre><id>T1110.001</id></mitre>
+  </rule>
+  <rule id="100240" level="2">
+    <if_sid>31530</if_sid>
+    <url>wc-ajax=checkout</url>
+    <description>WooCommerce: checkout attempt</description>
+  </rule>
+  <rule id="100241" level="10" frequency="10" timeframe="120">
+    <if_matched_sid>100240</if_matched_sid>
+    <same_source_ip />
+    <description>WooCommerce: possible card testing (many checkout attempts from one IP)</description>
+    <mitre><id>T1110.001</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== WEB ATTACKS (enum, xmlrpc, SQLi/LFI) ===================== -->
+<group name="threatlens,wordpress,webattack,">
+  <rule id="100300" level="6">
+    <if_group>web</if_group>
+    <regex type="pcre2">(?i)(?:[?&amp;]author=\d|/wp-json/wp/v2/users|rest_route=/wp/v2/users)</regex>
+    <description>WordPress: user enumeration attempt from $(srcip)</description>
+    <mitre><id>T1087.001</id></mitre>
+  </rule>
+  <rule id="100301" level="5">
+    <if_group>web</if_group>
+    <regex type="pcre2">"POST [^"]*/xmlrpc\.php</regex>
+    <description>WordPress: xmlrpc.php POST from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+  <rule id="100302" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100301</if_matched_sid>
+    <same_source_ip />
+    <description>WordPress: xmlrpc abuse/amplification from $(srcip)</description>
+    <mitre><id>T1110.001</id></mitre>
+  </rule>
+  <rule id="100303" level="12">
+    <if_group>web</if_group>
+    <regex type="pcre2">(?i)(?:union.{1,12}select|/etc/passwd|\.\./\.\./|information_schema|base64_decode)</regex>
+    <description>WordPress: web attack payload (SQLi/LFI) from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== APP-LAYER AUDIT (mu-plugin, JSON) ===================== -->
+<group name="threatlens,wordpress,app_audit,">
+  <rule id="100250" level="0">
+    <field name="src">threatlens_audit</field>
+    <description>ThreatLens app-audit event</description>
+  </rule>
+  <rule id="100251" level="5">
+    <if_sid>100250</if_sid>
+    <field name="event">login_failed</field>
+    <description>WP app-audit: failed login user $(dstuser) from $(srcip)</description>
+    <mitre><id>T1110.001</id></mitre>
+  </rule>
+  <rule id="100252" level="10" frequency="8" timeframe="60">
+    <if_matched_sid>100251</if_matched_sid>
+    <same_source_ip />
+    <description>WP app-audit: brute force from $(srcip)</description>
+    <mitre><id>T1110.001</id></mitre>
+  </rule>
+  <rule id="100253" level="12">
+    <if_sid>100250</if_sid>
+    <field name="event">user_created</field>
+    <description>WP app-audit: new user $(new_user) (role $(roles)) created by $(actor)</description>
+    <mitre><id>T1136.001</id></mitre>
+  </rule>
+  <rule id="100254" level="12">
+    <if_sid>100250</if_sid>
+    <field name="event">role_changed</field>
+    <field name="new_role">administrator</field>
+    <description>WP app-audit: $(target) elevated to ADMIN by $(actor)</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+  <rule id="100255" level="8">
+    <if_sid>100250</if_sid>
+    <field name="event">plugin_deactivated</field>
+    <description>WP app-audit: plugin $(plugin) DEACTIVATED by $(actor)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="100257" level="3">
+    <if_sid>100250</if_sid>
+    <field name="event">login_success</field>
+    <description>WP app-audit: login success user $(dstuser) from $(srcip)</description>
+  </rule>
+</group>
+
+<!-- ===================== OS-LEVEL (auditd: RCE + file-write attribution) ===================== -->
+<group name="threatlens,wordpress,rce,">
+  <rule id="100290" level="12">
+    <if_group>audit</if_group>
+    <field name="audit.key">wp_www_exec</field>
+    <field name="audit.exe" type="pcre2">/(?:sh|bash|dash|id|whoami|uname|nc|ncat|python3?|perl|wget|curl)$</field>
+    <description>WordPress: web user ran shell/recon command ($(audit.exe)) - possible RCE via webshell</description>
+    <mitre><id>T1059</id></mitre>
+  </rule>
+  <rule id="100291" level="12">
+    <if_group>audit</if_group>
+    <field name="audit.key">wp_upload_write</field>
+    <field name="audit.file.name" type="pcre2">\.(?:php[0-9]?|phtml|phar|pht|phps)$</field>
+    <description>WordPress: PHP written to uploads by $(audit.exe) (uid $(audit.uid)) - webshell drop with attribution</description>
+    <mitre><id>T1505.003</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== MONITORING INTEGRITY + CORE FILES ===================== -->
+<group name="threatlens,wordpress,integrity,">
+  <rule id="100260" level="12">
+    <if_group>syscheck</if_group>
+    <regex type="pcre2">mu-plugins/threatlens-audit\.php</regex>
+    <description>ThreatLens: security audit logger tampered or removed</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="100310" level="12">
+    <if_sid>503</if_sid>
+    <description>ThreatLens: Wazuh agent restarted - verify (kill triggers auto-restart; unexpected restart can signal tampering)</description>
+    <mitre><id>T1562.001</id></mitre>
+  </rule>
+  <rule id="100311" level="13">
+    <if_group>audit</if_group>
+    <field name="audit.key">log_tamper</field>
+    <description>ThreatLens: security log tamper attempt by $(audit.exe) on $(audit.file.name)</description>
+    <mitre><id>T1070.002</id></mitre>
+  </rule>
+  <rule id="100330" level="13">
+    <if_group>syscheck</if_group>
+    <regex type="pcre2">/wp-config\.php</regex>
+    <description>WordPress: wp-config.php modified - DB credentials and secret keys at risk</description>
+    <mitre><id>T1552.001</id></mitre>
+  </rule>
+  <rule id="100331" level="12">
+    <if_group>syscheck</if_group>
+    <regex type="pcre2">wp-(?:admin|includes)/\S+\.php</regex>
+    <description>WordPress: core file changed (wp-admin/wp-includes) - possible backdoor injection</description>
+    <mitre><id>T1554</id></mitre>
+  </rule>
+</group>
+
+<!-- ===================== PLUGIN VULNERABILITY ===================== -->
+<group name="threatlens,wordpress,vuln,">
+  <rule id="100340" level="8">
+    <match>TL_PLUGIN_OUTDATED</match>
+    <description>WordPress: outdated/vulnerable plugin detected (check command output)</description>
+    <mitre><id>T1190</id></mitre>
+  </rule>
+</group>

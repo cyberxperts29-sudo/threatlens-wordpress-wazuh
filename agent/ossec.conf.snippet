@@ -1,0 +1,40 @@
+<!-- Add these blocks inside <ossec_config> on the WordPress AGENT (not the manager). -->
+
+<!-- ===== Log sources ===== -->
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/log/nginx/wordpress_access.log</location>
+</localfile>
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/log/nginx/error.log</location>
+</localfile>
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/lib/mysql/server_audit.log</location>
+</localfile>
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/log/wordpress/wp_audit.log</location>
+</localfile>
+<localfile>
+  <log_format>audit</log_format>
+  <location>/var/log/audit/audit.log</location>
+</localfile>
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/log/wordpress/plugin-updates.log</location>
+</localfile>
+
+<!-- ===== File Integrity Monitoring =====
+     alert_new_files=yes is REQUIRED to alert on webshell DROPS (new files), not just modifications. -->
+<syscheck>
+  <alert_new_files>yes</alert_new_files>
+  <directories check_all="yes" realtime="yes">/var/www/wordpress/wp-config.php</directories>
+  <directories check_all="yes" realtime="yes">/var/www/wordpress/wp-admin</directories>
+  <directories check_all="yes" realtime="yes">/var/www/wordpress/wp-includes</directories>
+  <directories check_all="yes" realtime="yes">/var/www/wordpress/wp-content/mu-plugins</directories>
+  <directories check_all="yes" report_changes="yes" realtime="yes">/var/www/wordpress/wp-content/plugins</directories>
+  <directories check_all="yes" report_changes="yes" realtime="yes">/var/www/wordpress/wp-content/themes</directories>
+  <directories check_all="yes" report_changes="yes" realtime="yes">/var/www/wordpress/wp-content/uploads</directories>
+</syscheck>
